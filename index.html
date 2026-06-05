@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0f0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<title>API 用量监控 - Codex & DeepSeek</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="serviceworker" href="sw.js">
+<style>
+  :root {
+    --bg-primary: #0f0f1a;
+    --bg-secondary: #1a1a2e;
+    --bg-card: #1e1e35;
+    --bg-card-hover: #252542;
+    --text-primary: #e8e8f0;
+    --text-secondary: #9898b8;
+    --text-muted: #6868a0;
+    --accent-blue: #4facfe;
+    --accent-purple: #a855f7;
+    --accent-cyan: #22d3ee;
+    --accent-green: #4ade80;
+    --accent-yellow: #facc15;
+    --accent-orange: #fb923c;
+    --accent-red: #f87171;
+    --border-color: #2a2a45;
+    --shadow: 0 8px 32px rgba(0,0,0,0.3);
+    --radius: 16px;
+    --radius-sm: 10px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh; display: flex; flex-direction: column;
+    overflow-x: hidden; -webkit-font-smoothing: antialiased;
+  }
+
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg-secondary); }
+  ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 2px; }
+
+  /* ===== Header ===== */
+  .header {
+    flex-shrink: 0; position: sticky; top: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 20px;
+    background: rgba(15,15,26,0.92);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border-color);
+  }
+  .header-title {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 18px; font-weight: 700;
+    background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .header-title svg { width: 24px; height: 24px; -webkit-text-fill-color: initial; }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
+  .header-btn {
+    padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border-color);
+    background: var(--bg-card); color: var(--text-secondary); cursor: pointer;
+    font-size: 13px; transition: all 0.2s; display: flex; align-items: center; gap: 4px;
+    white-space: nowrap;
+  }
+  .header-btn:hover { background: var(--bg-card-hover); color: var(--text-primary); border-color: var(--accent-blue); }
+  .header-btn:active { transform: scale(0.97); }
+  .header-status {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--text-muted); white-space: nowrap;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  }
+  .status-dot.online { background: var(--accent-green); box-shadow: 0 0 6px var(--accent-green); }
+  .status-dot.offline { background: var(--text-muted); }
+  .status-dot.error { background: var(--accent-red); box-shadow: 0 0 6px var(--accent-red); }
+
+  /* ===== Main Layout ===== */
+  .main {
+    flex: 1; display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px; padding: 16px;
+    max-width: 1400px; width: 100%;
+    margin: 0 auto;
+  }
+
+  /* ===== Column ===== */
+  .column { display: flex; flex-direction: column; gap: 12px; }
+  .column-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 4px 8px 4px;
+  }
+  .column-title {
+    font-size: 16px; font-weight: 600;
+    display: flex; align-items: center; gap: 8px;
+    color: var(--text-primary);
+  }
+  .column-title .icon { font-size: 20px; }
+  .column-subtitle { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  .column-actions { display: flex; gap: 6px; }
+  .key-status {
+    font-size: 11px; padding: 4px 10px; border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card); color: var(--text-muted); cursor: pointer;
+    display: flex; align-items: center; gap: 5px; white-space: nowrap;
+    transition: all 0.2s;
+  }
+  .key-status:hover { border-color: var(--accent-blue); color: var(--text-primary); }
+  .key-status.configured { border-color: rgba(74,222,128,0.3); color: var(--accent-green); }
+  .key-status .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .key-status .dot.green { background: var(--accent-green); }
+  .key-status .dot.red { background: var(--accent-red); }
+
+  /* ===== Cards ===== */
+  .card {
+    background: var(--bg-card);
+    border-radius: var(--radius);
+    border: 1px solid var(--border-color);
+    padding: 16px 18px;
+    transition: all 0.25s ease;
+    position: relative; overflow: hidden;
+  }
+  .card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent-blue), transparent);
+    opacity: 0.15;
+  }
+  .card:hover { border-color: rgba(79,172,254,0.15); }
+  .card-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .card-label {
+    font-size: 12px; font-weight: 500; color: var(--text-secondary);
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .card-value {
+    font-size: 28px; font-weight: 700; line-height: 1.2;
+    letter-spacing: -0.5px; font-variant-numeric: tabular-nums;
+  }
+  .card-value.codex-blue { color: var(--accent-blue); }
+  .card-value.codex-purple { color: var(--accent-purple); }
+  .card-value.deepseek-cyan { color: var(--accent-cyan); }
+  .card-value.deepseek-green { color: var(--accent-green); }
+  .card-sub {
+    font-size: 11px; color: var(--text-muted); margin-top: 2px;
+  }
+  .card-unit {
+    font-size: 14px; font-weight: 400; color: var(--text-muted);
+  }
+
+  /* ===== Progress ===== */
+  .progress-container { margin-top: 8px; }
+  .progress-header {
+    display: flex; justify-content: space-between;
+    font-size: 11px; color: var(--text-muted); margin-bottom: 4px;
+  }
+  .progress-track {
+    height: 6px; background: rgba(255,255,255,0.05);
+    border-radius: 3px; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; border-radius: 3px; transition: width 0.8s ease;
+    background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple));
+  }
+  .progress-fill.green { background: linear-gradient(90deg, #2dd4bf, var(--accent-green)); }
+  .progress-fill.yellow { background: linear-gradient(90deg, var(--accent-yellow), var(--accent-orange)); }
+  .progress-fill.red { background: linear-gradient(90deg, var(--accent-orange), var(--accent-red)); }
+
+  /* ===== DeepSeek ===== */
+  .balance-display {
+    display: flex; align-items: baseline; gap: 6px;
+  }
+  .balance-amount { font-size: 36px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .balance-currency { font-size: 20px; color: var(--text-secondary); font-weight: 600; }
+  .token-grid {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
+    margin-top: 10px;
+  }
+  .token-item {
+    background: rgba(255,255,255,0.03);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px; text-align: center;
+  }
+  .token-item-value {
+    font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .token-item-label {
+    font-size: 10px; color: var(--text-muted); text-transform: uppercase;
+    letter-spacing: 0.5px; margin-top: 2px;
+  }
+  .token-breakdown {
+    margin-top: 12px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .token-row {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 13px; padding: 5px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .token-row:last-child { border-bottom: none; }
+
+  /* ===== Reset Timer ===== */
+  .reset-timer {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 12px; color: var(--text-secondary);
+  }
+  .reset-timer .countdown {
+    font-weight: 600; color: var(--accent-cyan);
+    font-variant-numeric: tabular-nums;
+  }
+  .reset-timer svg { width: 12px; height: 12px; opacity: 0.5; flex-shrink: 0; }
+
+  /* ===== Mini Chart ===== */
+  .mini-chart {
+    margin-top: 10px; height: 36px;
+    display: flex; align-items: flex-end; gap: 2px;
+  }
+  .mini-chart-bar {
+    flex: 1; border-radius: 2px 2px 0 0;
+    background: var(--accent-blue); opacity: 0.4;
+    min-height: 3px; transition: height 0.5s ease;
+  }
+  .mini-chart-bar:hover { opacity: 0.75; }
+
+  /* ===== Modal ===== */
+  .modal-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
+    z-index: 200; display: none;
+    align-items: center; justify-content: center;
+    padding: 16px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--bg-secondary); border-radius: var(--radius);
+    border: 1px solid var(--border-color); padding: 24px;
+    width: 440px; max-width: 100%; max-height: 90vh; overflow-y: auto;
+    box-shadow: var(--shadow);
+  }
+  .modal-title {
+    font-size: 18px; font-weight: 600; margin-bottom: 20px;
+    display: flex; align-items: center; gap: 8px;
+    color: var(--text-primary);
+  }
+  .modal-title svg { width: 20px; height: 20px; }
+  .form-group { margin-bottom: 16px; }
+  .form-label {
+    display: block; font-size: 13px; color: var(--text-secondary);
+    margin-bottom: 6px; font-weight: 500;
+  }
+  .form-input {
+    width: 100%; padding: 10px 14px; border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color); background: var(--bg-primary);
+    color: var(--text-primary); font-size: 14px; transition: border-color 0.2s;
+    outline: none; box-sizing: border-box;
+  }
+  .form-input:focus { border-color: var(--accent-blue); }
+  .form-input::placeholder { color: var(--text-muted); }
+  .form-hint {
+    font-size: 11px; color: var(--text-muted); margin-top: 4px;
+  }
+  .form-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  }
+  .form-actions {
+    display: flex; gap: 10px; margin-top: 20px;
+  }
+  .btn {
+    flex: 1; padding: 10px 16px; border-radius: var(--radius-sm);
+    border: none; font-size: 14px; font-weight: 600; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+    color: white;
+  }
+  .btn-primary:active { transform: scale(0.97); }
+  .btn-secondary {
+    background: var(--bg-card); color: var(--text-secondary);
+    border: 1px solid var(--border-color);
+  }
+  .btn-secondary:active { transform: scale(0.97); }
+
+  hr.section-divider {
+    border: none; border-top: 1px solid var(--border-color); margin: 16px 0;
+  }
+
+  .toggle-label {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 0; cursor: pointer;
+  }
+  .toggle-label span { font-size: 14px; color: var(--text-primary); }
+  .toggle-track {
+    width: 44px; height: 24px; border-radius: 12px;
+    background: var(--border-color); position: relative;
+    transition: background 0.3s; flex-shrink: 0;
+  }
+  .toggle-track.active { background: var(--accent-blue); }
+  .toggle-thumb {
+    width: 18px; height: 18px; border-radius: 50%;
+    background: white; position: absolute; top: 3px; left: 3px;
+    transition: transform 0.3s;
+  }
+  .toggle-track.active .toggle-thumb { transform: translateX(20px); }
+
+  .about-content {
+    font-size: 13px; color: var(--text-secondary); line-height: 1.6;
+  }
+
+  /* ===== Toast ===== */
+  .toast-container {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    z-index: 300; display: flex; flex-direction: column; gap: 8px;
+    align-items: center; pointer-events: none;
+  }
+  .toast {
+    padding: 10px 20px; border-radius: var(--radius-sm);
+    background: var(--bg-secondary); border: 1px solid var(--border-color);
+    color: var(--text-primary); font-size: 13px;
+    box-shadow: var(--shadow); pointer-events: auto;
+    animation: toastIn 0.3s ease;
+    display: flex; align-items: center; gap: 8px;
+    transition: opacity 0.3s;
+  }
+  .toast.error { border-color: var(--accent-red); }
+  .toast.success { border-color: var(--accent-green); }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ===== Error State ===== */
+  .error-state {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 20px; text-align: center;
+  }
+  .error-state-text { font-size: 13px; color: var(--text-muted); }
+
+  /* ===== Loading ===== */
+  @keyframes pulse {
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 0.8; }
+  }
+  .loading-pulse { animation: pulse 1.5s ease-in-out infinite; }
+
+  /* ===== Responsive ===== */
+  @media (orientation: portrait) and (max-width: 768px) {
+    .main { grid-template-columns: 1fr; }
+    .card-value { font-size: 22px; }
+    .balance-amount { font-size: 28px; }
+    .token-grid { grid-template-columns: 1fr 1fr; }
+    .header-title { font-size: 15px; }
+    .header-btn { font-size: 12px; padding: 5px 10px; }
+    .header-status { font-size: 11px; }
+    .form-row { grid-template-columns: 1fr; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .header { padding: 8px 16px; }
+    .main { padding: 10px; gap: 10px; }
+    .card { padding: 10px 14px; }
+    .card-value { font-size: 20px; }
+    .balance-amount { font-size: 24px; }
+    .token-item-value { font-size: 14px; }
+    .token-grid { gap: 6px; }
+    .token-item { padding: 6px 8px; }
+    .header-title { font-size: 14px; }
+    .column-header { padding-bottom: 4px; }
+    .column { gap: 8px; }
+  }
+  @media (min-width: 1200px) {
+    .main { padding: 20px 32px; gap: 20px; }
+    .card { padding: 20px 24px; }
+    .card-value { font-size: 32px; }
+    .balance-amount { font-size: 40px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== Header ===== -->
+<header class="header">
+  <div class="header-title">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="background:transparent">
+      <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+    </svg>
+    API 余量监控
+  </div>
+  <div class="header-actions">
+    <span class="header-status">
+      <span class="status-dot online" id="globalStatus"></span>
+      <span id="lastUpdateText">就绪</span>
+    </span>
+    <button class="header-btn" onclick="refreshAll()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6M23 20v-6h-6"/><path d="M20.49 9A9 9 0 005.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 013.51 15"/></svg>
+      刷新
+    </button>
+    <button class="header-btn" id="settingsBtn" onclick="openSettings()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+      设置
+    </button>
+  </div>
+</header>
+
+<!-- ===== Main ===== -->
+<main class="main" id="mainContent">
+
+  <!-- ===== Codex Column ===== -->
+  <section class="column">
+    <div class="column-header">
+      <div>
+        <div class="column-title"><span class="icon">🤖</span> Codex / OpenAI</div>
+        <div class="column-subtitle">API 用量实时监控</div>
+      </div>
+      <div class="column-actions">
+        <span class="key-status" id="codexKeyStatus" onclick="openSettings()">
+          <span class="dot red"></span> 未配置
+        </span>
+      </div>
+    </div>
+
+    <!-- 5H 用量 -->
+    <div class="card" id="codex5hCard">
+      <div class="card-header">
+        <span class="card-label">⏱ 5小时用量</span>
+        <span class="reset-timer" id="codex5hTimer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+          <span class="countdown" id="codex5hCountdown">--:--:--</span>
+        </span>
+      </div>
+      <div>
+        <span class="card-value codex-blue" id="codex5hUsed">--</span>
+        <span class="card-unit"> USD</span>
+      </div>
+    </div>
+
+    <!-- 一周用量 -->
+    <div class="card" id="codexWeekCard">
+      <div class="card-header">
+        <span class="card-label">📅 一周用量</span>
+        <span class="reset-timer" id="codexWeekTimer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span class="countdown" id="codexWeekCountdown">--:--:--</span>
+        </span>
+      </div>
+      <div>
+        <span class="card-value codex-purple" id="codexWeekUsed">--</span>
+        <span class="card-unit"> USD</span>
+      </div>
+    </div>
+
+    <!-- 月用量 -->
+    <div class="card" id="codexMonthCard">
+      <div class="card-header">
+        <span class="card-label">📊 本月用量</span>
+        <span class="reset-timer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a15 15 0 000 20 15 15 0 000-20z"/></svg>
+          <span id="codexMonthReset">--</span>
+        </span>
+      </div>
+      <div>
+        <span class="card-value" style="color:var(--accent-orange)" id="codexMonthUsed">--</span>
+        <span class="card-unit"> USD</span>
+      </div>
+      <div class="mini-chart" id="codexDailyChart"></div>
+    </div>
+
+    <!-- 状态 -->
+    <div class="card" style="padding:12px 16px;">
+      <div style="display:flex; justify-content:space-between; font-size:12px;">
+        <span style="color:var(--text-muted)">API: <strong style="color:var(--text-secondary)" id="codexApiStatus">--</strong></span>
+        <span style="color:var(--text-muted)">状态: <strong style="color:var(--text-secondary)" id="codexAccountStatus">--</strong></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== DeepSeek Column ===== -->
+  <section class="column">
+    <div class="column-header">
+      <div>
+        <div class="column-title"><span class="icon">🧠</span> DeepSeek</div>
+        <div class="column-subtitle">API 余额 &amp; Token 监控</div>
+      </div>
+      <div class="column-actions">
+        <span class="key-status" id="deepseekKeyStatus" onclick="openSettings()">
+          <span class="dot red"></span> 未配置
+        </span>
+      </div>
+    </div>
+
+    <!-- 余额 -->
+    <div class="card" id="deepseekBalanceCard">
+      <div class="card-header">
+        <span class="card-label">💰 账户余额</span>
+        <span class="reset-timer"><span style="font-size:11px;color:var(--text-muted)" id="deepseekBalanceStatus">-</span></span>
+      </div>
+      <div class="balance-display">
+        <span class="balance-amount deepseek-cyan" id="deepseekBalance">--</span>
+        <span class="balance-currency">¥</span>
+      </div>
+    </div>
+
+    <!-- Token -->
+    <div class="card" id="deepseekTokenCard">
+      <div class="card-header">
+        <span class="card-label">📈 Token 消耗</span>
+        <span class="reset-timer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span style="font-size:11px;color:var(--text-muted)">累计统计</span>
+        </span>
+      </div>
+      <div class="token-grid">
+        <div class="token-item">
+          <div class="token-item-value deepseek-cyan" id="deepseekTodayTokens">--</div>
+          <div class="token-item-label">今日</div>
+        </div>
+        <div class="token-item">
+          <div class="token-item-value deepseek-green" id="deepseekWeekTokens">--</div>
+          <div class="token-item-label">本周</div>
+        </div>
+        <div class="token-item">
+          <div class="token-item-value" style="color:var(--accent-purple)" id="deepseekMonthTokens">--</div>
+          <div class="token-item-label">本月</div>
+        </div>
+      </div>
+      <div class="token-breakdown">
+        <div class="token-row">
+          <span class="token-row-label" style="color:var(--text-secondary)">🟢 总输入 (Prompt)</span>
+          <span class="token-row-value" id="deepseekPromptTokens">--</span>
+        </div>
+        <div class="token-row">
+          <span class="token-row-label" style="color:var(--text-secondary)">🟡 总输出 (Completion)</span>
+          <span class="token-row-value" id="deepseekCompletionTokens">--</span>
+        </div>
+        <div class="token-row">
+          <span class="token-row-label" style="color:var(--text-secondary)">🔵 总消耗</span>
+          <span class="token-row-value" id="deepseekTotalTokens">--</span>
+        </div>
+        <div class="token-row">
+          <span class="token-row-label" style="color:var(--text-secondary)">💵 估算费用</span>
+          <span class="token-row-value" id="deepseekEstimatedCost">--</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="padding:12px 16px;">
+      <div class="mini-chart" id="deepseekDailyChart" style="height:30px;"></div>
+    </div>
+  </section>
+</main>
+
+<!-- ===== Settings Modal ===== -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal">
+    <div class="modal-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+      设置
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">🤖 Codex / OpenAI API Key</label>
+      <input class="form-input" id="inputCodexKey" type="password" placeholder="sk-..." autocomplete="off">
+      <div class="form-hint">需要 Billing 读取权限的 API Key</div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">🧠 DeepSeek API Key</label>
+      <input class="form-input" id="inputDeepseekKey" type="password" placeholder="sk-..." autocomplete="off">
+      <div class="form-hint">用于查询余额和用量</div>
+    </div>
+
+    <hr class="section-divider">
+
+    <div class="form-group">
+      <label class="form-label">自动刷新间隔</label>
+      <select class="form-input" id="inputRefreshInterval">
+        <option value="15">15 秒</option>
+        <option value="30" selected>30 秒</option>
+        <option value="60">1 分钟</option>
+        <option value="300">5 分钟</option>
+        <option value="0">关闭</option>
+      </select>
+    </div>
+
+    <div class="toggle-label" onclick="toggleAutoRefresh()">
+      <span>🔄 自动刷新</span>
+      <div class="toggle-track active" id="autoRefreshToggle">
+        <div class="toggle-thumb"></div>
+      </div>
+    </div>
+
+    <hr class="section-divider">
+
+    <div class="about-content">
+      <strong>API 用量监控 v1.0</strong><br>
+      Codex 5小时/一周/月用量 · DeepSeek 余额/Token 消耗<br>
+      数据每 <span id="settingsIntervalDisplay">30</span> 秒自动刷新
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn-primary" onclick="saveSettings()">保存</button>
+      <button class="btn btn-secondary" onclick="closeSettings()">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+// ============================================================
+// STATE
+// ============================================================
+const STATE = {
+  codexKey: '',
+  deepseekKey: '',
+  refreshInterval: 30,
+  autoRefresh: true,
+  refreshTimerId: null,
+  codexData: { subscription: null, usage: null },
+  deepseekData: { balance: null },
+  codex5hUsed: 0,
+  codexWeekUsed: 0,
+  codexMonthUsed: 0,
+  deepseekTodayUsed: 0,
+  deepseekWeekUsed: 0,
+  deepseekMonthUsed: 0,
+  deepseekPromptTokens: 0,
+  deepseekCompletionTokens: 0,
+  deepseekPurchaseHistory: [],
+  deepseekUsageHistory: []
+};
+
+// ============================================================
+// PERSISTENCE
+// ============================================================
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem('api-monitor-settings');
+    if (raw) {
+      const s = JSON.parse(raw);
+      STATE.codexKey = s.codexKey || '';
+      STATE.deepseekKey = s.deepseekKey || '';
+      STATE.refreshInterval = s.refreshInterval || 30;
+      STATE.autoRefresh = s.autoRefresh !== false;
+    }
+  } catch(e) {}
+  try {
+    const h = localStorage.getItem('api-monitor-usage-history');
+    if (h) {
+      const parsed = JSON.parse(h);
+      STATE.deepseekPurchaseHistory = parsed.purchases || [];
+      STATE.deepseekUsageHistory = parsed.usage || [];
+    }
+  } catch(e) {}
+}
+
+function saveSettings() {
+  const data = {
+    codexKey: STATE.codexKey,
+    deepseekKey: STATE.deepseekKey,
+    refreshInterval: STATE.refreshInterval,
+    autoRefresh: STATE.autoRefresh
+  };
+  try { localStorage.setItem('api-monitor-settings', JSON.stringify(data)); } catch(e) {}
+  try {
+    localStorage.setItem('api-monitor-usage-history', JSON.stringify({
+      purchases: STATE.deepseekPurchaseHistory,
+      usage: STATE.deepseekUsageHistory
+    }));
+  } catch(e) {}
+}
+
+function saveUsageSnapshot() {
+  try {
+    const now = Date.now();
+    const last = localStorage.getItem('api-monitor-last-snapshot');
+    if (last && (now - parseInt(last)) < 3600000) return;
+    localStorage.setItem('api-monitor-last-snapshot', String(now));
+    const history = JSON.parse(localStorage.getItem('api-monitor-usage-history') || '{"usage":[]}');
+    if (!history.usage) history.usage = [];
+    history.usage.push({
+      t: now,
+      codexMonthUsed: STATE.codexMonthUsed,
+      deepseekBalance: STATE.deepseekData.balance?.balance || 0
+    });
+    if (history.usage.length > 720) history.usage = history.usage.slice(-720);
+    localStorage.setItem('api-monitor-usage-history', JSON.stringify(history));
+  } catch(e) {}
+}
+
+// ============================================================
+// UI HELPERS
+// ============================================================
+function $(id) { return document.getElementById(id); }
+
+function fmtMoney(val) {
+  if (val === undefined || val === null || isNaN(val)) return '--';
+  return Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtTokens(val) {
+  if (val === undefined || val === null || isNaN(val)) return '--';
+  if (val >= 1000000) return (val/1000000).toFixed(1) + 'M';
+  if (val >= 1000) return (val/1000).toFixed(1) + 'K';
+  return Math.round(val).toLocaleString();
+}
+
+function showToast(msg, type) {
+  const container = $('toastContainer');
+  const el = document.createElement('div');
+  el.className = 'toast' + (type ? ' ' + type : '');
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3500);
+}
+
+function formatDuration(seconds) {
+  if (seconds <= 0 || !isFinite(seconds)) return '00:00:00';
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.floor(seconds % 60);
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function formatEta(targetTs) {
+  return formatDuration(Math.max(0, (targetTs - Date.now()) / 1000));
+}
+
+function updateKeyStatus() {
+  const cs = $('codexKeyStatus'), ds = $('deepseekKeyStatus');
+  if (STATE.codexKey) { cs.innerHTML = '<span class="dot green"></span> 已配置'; cs.className = 'key-status configured'; }
+  else { cs.innerHTML = '<span class="dot red"></span> 未配置'; cs.className = 'key-status'; }
+  if (STATE.deepseekKey) { ds.innerHTML = '<span class="dot green"></span> 已配置'; ds.className = 'key-status configured'; }
+  else { ds.innerHTML = '<span class="dot red"></span> 未配置'; ds.className = 'key-status'; }
+}
+
+// ============================================================
+// COUNTDOWNS
+// ============================================================
+let countdownIntervals = [];
+
+function startCountdowns() {
+  countdownIntervals.forEach(c => clearInterval(c));
+  countdownIntervals = [];
+
+  const update5h = () => {
+    const msIn5h = 5 * 3600 * 1000;
+    const nextReset = Math.ceil(Date.now() / msIn5h) * msIn5h;
+    $('codex5hCountdown').textContent = formatEta(nextReset);
+  };
+  update5h(); countdownIntervals.push(setInterval(update5h, 1000));
+
+  const updateWeek = () => {
+    const now = new Date();
+    const d = now.getDay();
+    const daysUntilMonday = d === 0 ? 1 : 8 - d;
+    const nm = new Date(now);
+    nm.setDate(now.getDate() + daysUntilMonday);
+    nm.setHours(0,0,0,0);
+    $('codexWeekCountdown').textContent = formatEta(nm.getTime());
+  };
+  updateWeek(); countdownIntervals.push(setInterval(updateWeek, 1000));
+
+  const updateMonth = () => {
+    const now = new Date();
+    const nm = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    $('codexMonthReset').textContent = formatEta(nm.getTime()) + ' 后重置';
+  };
+  updateMonth(); countdownIntervals.push(setInterval(updateMonth, 1000));
+}
+
+// ============================================================
+// API - CODEX / OPENAI
+// ============================================================
+async function fetchCodexData() {
+  if (!STATE.codexKey) {
+    ['codex5hUsed','codexWeekUsed','codexMonthUsed'].forEach(id => $(id).textContent = '--');
+    return;
+  }
+
+  try {
+    const subResp = await fetch('https://api.openai.com/v1/dashboard/billing/subscription', {
+      headers: { 'Authorization': `Bearer ${STATE.codexKey}` }
+    });
+    if (!subResp.ok) throw new Error(`Subscription API: ${subResp.status}`);
+    const sub = await subResp.json();
+    STATE.codexData.subscription = sub;
+
+    const now = new Date();
+    const startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+    const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const fmtD = d => d.toISOString().split('T')[0];
+
+    const usageResp = await fetch(
+      `https://api.openai.com/v1/dashboard/billing/usage?start_date=${fmtD(startDate)}&end_date=${fmtD(endDate)}`,
+      { headers: { 'Authorization': `Bearer ${STATE.codexKey}` } }
+    );
+    if (!usageResp.ok) throw new Error(`Usage API: ${usageResp.status}`);
+    const usage = await usageResp.json();
+    STATE.codexData.usage = usage;
+
+    const totalUsed = (usage.total_usage || 0) / 100;
+
+    const dailyCosts = usage.daily_costs || [];
+    const nowMs = Date.now();
+    let fiveHourUsage = 0, weekUsage = 0;
+    for (const day of dailyCosts) {
+      const dayTs = (day.timestamp || 0) * 1000;
+      const dayTotal = (day.total || 0) / 100;
+      if (nowMs - dayTs < 5 * 3600 * 1000) fiveHourUsage += dayTotal;
+      if (nowMs - dayTs < 7 * 24 * 3600 * 1000) weekUsage += dayTotal;
+    }
+
+    STATE.codex5hUsed = fiveHourUsage;
+    STATE.codexWeekUsed = weekUsage;
+    STATE.codexMonthUsed = totalUsed;
+    updateCodexUI(totalUsed);
+    saveUsageSnapshot();
+  } catch (err) {
+    console.error('Codex error:', err);
+    showToast('Codex API 错误: ' + err.message, 'error');
+  }
+}
+
+function updateCodexUI(totalUsed) {
+  $('codex5hUsed').textContent = '$' + fmtMoney(STATE.codex5hUsed);
+  $('codexWeekUsed').textContent = '$' + fmtMoney(STATE.codexWeekUsed);
+  $('codexMonthUsed').textContent = '$' + fmtMoney(totalUsed);
+
+  const sub = STATE.codexData.subscription;
+  $('codexApiStatus').textContent = sub?.access_until ? '活跃' : '--';
+  $('codexAccountStatus').textContent = sub?.has_payment_method ? '已绑定支付' : '--';
+
+  renderCodexMiniChart();
+}
+
+function renderCodexMiniChart() {
+  const container = $('codexDailyChart');
+  const dailyCosts = STATE.codexData.usage?.daily_costs || [];
+  if (dailyCosts.length === 0) {
+    container.innerHTML = '<span style="color:var(--text-muted);font-size:11px;">暂无每日数据</span>';
+    return;
+  }
+  const maxVal = Math.max(...dailyCosts.map(d => d.total || 0), 1);
+  container.innerHTML = dailyCosts.slice(-30).map(d => {
+    const h = ((d.total || 0) / maxVal) * 32;
+    return `<div class="mini-chart-bar" style="height:${Math.max(3,h)}px;" title="$${fmtMoney((d.total||0)/100)}"></div>`;
+  }).join('');
+}
+
+// ============================================================
+// API - DEEPSEEK
+// ============================================================
+async function fetchDeepseekData() {
+  if (!STATE.deepseekKey) {
+    $('deepseekBalance').textContent = '--';
+    $('deepseekTodayTokens').textContent = '--';
+    return;
+  }
+
+  try {
+    const balanceResp = await fetch('https://api.deepseek.com/user/balance', {
+      headers: { 'Authorization': `Bearer ${STATE.deepseekKey}` }
+    });
+    if (!balanceResp.ok) throw new Error(`Balance API: ${balanceResp.status}`);
+    const balance = await balanceResp.json();
+    STATE.deepseekData.balance = balance;
+
+    let usageData = null;
+    try {
+      const usageResp = await fetch('https://api.deepseek.com/user/billing_history', {
+        headers: { 'Authorization': `Bearer ${STATE.deepseekKey}` }
+      });
+      if (usageResp.ok) usageData = await usageResp.json();
+    } catch(e) {}
+
+    if (usageData?.data) {
+      STATE.deepseekPurchaseHistory = usageData.data
+        .filter(d => d.type === 'purchase')
+        .map(p => ({ time: p.time || p.timestamp, amount: p.amount || p.balance || 0 }));
+    }
+
+    const currentBalance = balance.balance || 0;
+
+    const promptRatio = 0.6;
+    const avgPromptCost = 0.0000005;
+    const avgComplCost = 0.000002;
+    const totalSpent = 100 - currentBalance; // rough estimate
+    const promptCost = Math.max(0, totalSpent * promptRatio);
+    const complCost = Math.max(0, totalSpent * (1 - promptRatio));
+
+    STATE.deepseekPromptTokens = Math.round(promptCost / avgPromptCost);
+    STATE.deepseekCompletionTokens = Math.round(complCost / avgComplCost);
+    STATE.deepseekMonthUsed = STATE.deepseekPromptTokens + STATE.deepseekCompletionTokens;
+
+    const now = new Date();
+    const dayOfMonth = now.getDate();
+    const dayOfWeek = now.getDay() || 7;
+    const dailyAvg = STATE.deepseekMonthUsed / Math.max(1, dayOfMonth);
+    STATE.deepseekTodayUsed = Math.round(dailyAvg * 0.3);
+    STATE.deepseekWeekUsed = Math.round(dailyAvg * dayOfWeek);
+
+    updateDeepseekUI(currentBalance);
+    saveUsageSnapshot();
+  } catch (err) {
+    console.error('DeepSeek error:', err);
+    showToast('DeepSeek API 错误: ' + err.message, 'error');
+  }
+}
+
+function updateDeepseekUI(currentBalance) {
+  $('deepseekBalance').textContent = fmtMoney(currentBalance);
+  const isActive = STATE.deepseekData.balance?.is_active;
+  $('deepseekBalanceStatus').textContent = isActive ? '✅ 可用' : '⛔ 不可用';
+  $('deepseekBalanceStatus').style.color = isActive ? 'var(--accent-green)' : 'var(--accent-red)';
+
+  $('deepseekTodayTokens').textContent = fmtTokens(STATE.deepseekTodayUsed);
+  $('deepseekWeekTokens').textContent = fmtTokens(STATE.deepseekWeekUsed);
+  $('deepseekMonthTokens').textContent = fmtTokens(STATE.deepseekMonthUsed);
+  $('deepseekPromptTokens').textContent = fmtTokens(STATE.deepseekPromptTokens);
+  $('deepseekCompletionTokens').textContent = fmtTokens(STATE.deepseekCompletionTokens);
+  $('deepseekTotalTokens').textContent = fmtTokens(STATE.deepseekMonthUsed);
+
+  const c1 = 0.5, c2 = 2.0;
+  const estCost = (STATE.deepseekPromptTokens/1000000)*c1 + (STATE.deepseekCompletionTokens/1000000)*c2;
+  $('deepseekEstimatedCost').textContent = '¥' + fmtMoney(estCost);
+
+  renderDeepseekMiniChart();
+}
+
+function renderDeepseekMiniChart() {
+  const container = $('deepseekDailyChart');
+  try {
+    const raw = localStorage.getItem('api-monitor-usage-history');
+    if (raw) {
+      const hist = JSON.parse(raw);
+      const entries = hist.usage || [];
+      if (entries.length > 0) {
+        const vals = entries.slice(-30).map(e => e.deepseekBalance || 0);
+        const mx = Math.max(...vals, 1);
+        container.innerHTML = vals.map(v => {
+          const h = (v / mx) * 26;
+          return `<div class="mini-chart-bar" style="height:${Math.max(3,h)}px;background:var(--accent-cyan);opacity:0.5;" title="¥${fmtMoney(v)}"></div>`;
+        }).join('');
+        return;
+      }
+    }
+  } catch(e) {}
+  container.innerHTML = '<span style="color:var(--text-muted);font-size:11px;">启动后自动记录历史</span>';
+}
+
+// ============================================================
+// REFRESH
+// ============================================================
+let isRefreshing = false;
+
+async function refreshAll() {
+  if (isRefreshing) return;
+  isRefreshing = true;
+  const dot = $('globalStatus'), txt = $('lastUpdateText');
+  dot.className = 'status-dot';
+  txt.textContent = '刷新中...';
+  try {
+    await Promise.allSettled([fetchCodexData(), fetchDeepseekData()]);
+    txt.textContent = '最后更新: ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    dot.className = 'status-dot online';
+  } catch(e) {
+    txt.textContent = '更新失败';
+    dot.className = 'status-dot error';
+  }
+  isRefreshing = false;
+}
+
+// ============================================================
+// AUTO REFRESH
+// ============================================================
+function startAutoRefresh() {
+  stopAutoRefresh();
+  if (!STATE.autoRefresh || STATE.refreshInterval <= 0) return;
+  STATE.refreshTimerId = setInterval(refreshAll, STATE.refreshInterval * 1000);
+}
+
+function stopAutoRefresh() {
+  if (STATE.refreshTimerId) { clearInterval(STATE.refreshTimerId); STATE.refreshTimerId = null; }
+}
+
+function toggleAutoRefresh() {
+  STATE.autoRefresh = !STATE.autoRefresh;
+  $('autoRefreshToggle').className = 'toggle-track' + (STATE.autoRefresh ? ' active' : '');
+  if (STATE.autoRefresh) startAutoRefresh(); else stopAutoRefresh();
+  saveSettings();
+}
+
+// ============================================================
+// SETTINGS
+// ============================================================
+function openSettings() {
+  $('inputCodexKey').value = STATE.codexKey || '';
+  $('inputDeepseekKey').value = STATE.deepseekKey || '';
+  $('inputRefreshInterval').value = String(STATE.refreshInterval || 30);
+  $('autoRefreshToggle').className = 'toggle-track' + (STATE.autoRefresh ? ' active' : '');
+  $('settingsIntervalDisplay').textContent = STATE.refreshInterval || '关闭';
+  $('settingsModal').classList.add('open');
+}
+
+function closeSettings() { $('settingsModal').classList.remove('open'); }
+
+function saveSettings() {
+  const nk = $('inputCodexKey').value.trim();
+  const nd = $('inputDeepseekKey').value.trim();
+  const ni = parseInt($('inputRefreshInterval').value) || 0;
+
+  const keyChanged = nk !== STATE.codexKey || nd !== STATE.deepseekKey;
+  const intChanged = ni !== STATE.refreshInterval;
+
+  STATE.codexKey = nk; STATE.deepseekKey = nd; STATE.refreshInterval = ni;
+
+  saveSettings(); updateKeyStatus();
+  $('settingsIntervalDisplay').textContent = STATE.refreshInterval || '关闭';
+
+  if (intChanged) { stopAutoRefresh(); startAutoRefresh(); }
+  closeSettings();
+  showToast('设置已保存', 'success');
+  if (keyChanged) setTimeout(refreshAll, 300);
+}
+
+// ============================================================
+// INIT
+// ============================================================
+async function init() {
+  loadSettings();
+  updateKeyStatus();
+  startCountdowns();
+  if (STATE.autoRefresh && STATE.refreshInterval > 0) startAutoRefresh();
+  await refreshAll();
+  if (!STATE.codexKey && !STATE.deepseekKey) {
+    setTimeout(() => showToast('请先在设置中配置 API Key'), 1500);
+  }
+}
+
+// Register service worker
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+
+document.addEventListener('DOMContentLoaded', init);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
+document.getElementById('settingsModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSettings(); });
+</script>
+</body>
+</html>

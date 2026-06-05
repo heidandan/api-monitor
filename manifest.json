@@ -1,0 +1,27 @@
+{
+  "name": "API 余量监控",
+  "short_name": "API 监控",
+  "description": "Codex & DeepSeek API 余量、余额和Token消耗监控",
+  "start_url": "index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0f0f1a",
+  "theme_color": "#0f0f1a",
+  "scope": ".",
+  "categories": ["utilities", "developer-tools"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-192-maskable.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    {
+      "src": "icons/screenshot-landscape.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "API 余量监控主界面 (横屏)"
+    }
+  ]
+}
